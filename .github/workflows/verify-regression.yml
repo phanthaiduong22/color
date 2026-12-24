@@ -1,0 +1,44 @@
+name: Verify regression
+on:
+  push:
+    branches: [verify/padded-reset]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+        with:
+          ref: e616eb85c36007cabd7c177135ba33c3362ab0e1
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c
+        with:
+          go-version: stable
+          cache: false
+      - name: Check revision and formatting
+        run: |
+          go version
+          git log -1 --format='%H %an <%ae> %cn <%ce>'
+          test "$(git rev-parse HEAD)" = "e616eb85c36007cabd7c177135ba33c3362ab0e1"
+          test "$(git rev-parse HEAD^)" = "5eaa4a8ab0b2920367dca647218b3198a06784b9"
+          test -z "$(gofmt -l color.go padded_reset_test.go)"
+      - name: Reproduce on the original code with the new test
+        run: |
+          git restore --source=HEAD^ -- color.go
+          if go test -count=1 -v -run '^TestPaddedNestedReset$' . > "$RUNNER_TEMP/before.log" 2>&1; then
+            cat "$RUNNER_TEMP/before.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/before.log"
+          grep -F -- '--- FAIL: TestPaddedNestedReset' "$RUNNER_TEMP/before.log"
+          git restore -- color.go
+          git diff --exit-code
+      - name: Verify the fix
+        run: |
+          go test -count=1 -v -run '^TestPaddedNestedReset$' .
+          go vet .
+      - name: Run the suite with the race detector
+        run: go test -race -count=1 ./...
