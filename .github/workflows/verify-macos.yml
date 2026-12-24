@@ -1,0 +1,38 @@
+name: Check macOS color tests
+on:
+  push:
+    branches: [verify/color-macos-165-169]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {pr: 165, go: '1.18', sha: 'd19e55809858d7f54ae637b5c4b0b798af95d3ee'}
+          - {pr: 165, go: '1.20', sha: 'd19e55809858d7f54ae637b5c4b0b798af95d3ee'}
+          - {pr: 165, go: '1.22', sha: 'd19e55809858d7f54ae637b5c4b0b798af95d3ee'}
+          - {pr: 167, go: '1.23', sha: 'aeeea3d3b494eb407789cdf896971a0d8b6a1700'}
+          - {pr: 168, go: '1.21', sha: 'bc9aa312cbacd00e1443c5ce03da3413576d8091'}
+          - {pr: 168, go: '1.23', sha: 'bc9aa312cbacd00e1443c5ce03da3413576d8091'}
+          - {pr: 169, go: '1.18', sha: '4cbfb7d805f512cf761cdab3716e1cdd3a6db47c'}
+          - {pr: 169, go: '1.23', sha: '4cbfb7d805f512cf761cdab3716e1cdd3a6db47c'}
+    runs-on: macos-latest
+    name: PR ${{ matrix.pr }} / Go ${{ matrix.go }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - uses: WillAbides/setup-go-faster@v1.15.0
+        timeout-minutes: 3
+        with:
+          go-version: ${{ matrix.go }}
+      - name: Run unit tests
+        env:
+          COLOR_DEBUG_MODE: on
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
+          go version
+          go test -coverprofile="profile.cov" ./...
