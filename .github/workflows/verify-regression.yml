@@ -1,0 +1,44 @@
+name: Verify regression
+on:
+  push:
+    branches: [verify/incomplete-rgb-attributes]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+        with:
+          ref: d19e55809858d7f54ae637b5c4b0b798af95d3ee
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c
+        with:
+          go-version: stable
+          cache: false
+      - name: Check revision and formatting
+        run: |
+          go version
+          git log -1 --format='%H %an <%ae> %cn <%ce>'
+          test "$(git rev-parse HEAD)" = "d19e55809858d7f54ae637b5c4b0b798af95d3ee"
+          test "$(git rev-parse HEAD^)" = "b99faa32f323138e962ad470ce0075aef3c4988b"
+          test -z "$(gofmt -l color_tag.go color_tag_test.go)"
+      - name: Reproduce on the original code with the new test
+        run: |
+          git restore --source=HEAD^ -- color_tag.go
+          if go test -count=1 -v -run '^TestParseCodeFromAttr_outOfRange$' . > "$RUNNER_TEMP/before.log" 2>&1; then
+            cat "$RUNNER_TEMP/before.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/before.log"
+          grep -F -- '--- FAIL: TestParseCodeFromAttr_outOfRange' "$RUNNER_TEMP/before.log"
+          git restore -- color_tag.go
+          git diff --exit-code
+      - name: Verify the fix
+        run: |
+          go test -count=1 -v -run '^TestParseCodeFromAttr_outOfRange$' .
+          go vet .
+      - name: Run the suite with the race detector
+        run: go test -race -count=1 ./...
