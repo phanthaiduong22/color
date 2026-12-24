@@ -86,15 +86,18 @@ func SupportTrueColor() bool { return colorLevel > Level256 }
 
 // Set console color attributes
 func Set(colors ...Color) (int, error) {
-	code := Colors2code(colors...)
-	err := SetTerminal(code)
-	return 0, err
+	if !Enable || !SupportColor() {
+		return 0, nil
+	}
+	return fmt.Fprintf(output, SettingTpl, Colors2code(colors...))
 }
 
 // Reset reset console color attributes
 func Reset() (int, error) {
-	err := ResetTerminal()
-	return 0, err
+	if !Enable || !SupportColor() {
+		return 0, nil
+	}
+	return fmt.Fprint(output, ResetSet)
 }
 
 // Disable disable color output
